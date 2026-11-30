@@ -3,11 +3,9 @@ name: CI
 # Runs on every pull request and every push to main. The job test checks
 # syntax, format, static analysis, the PHPUnit tests and the deploy. After a
 # push to main, the job deploy then deploys the site, but only when test
-# passed. All jobs run on a self-hosted runner: a machine of the repository
-# owner, not of GitHub, that keeps its files between jobs. A pull request
-# runs only from a branch of this repository, for example one of Dependabot.
-# The repository is public, and the code of a fork must not run on that
-# machine.
+# passed. All jobs run on the GitHub-hosted runner ubuntu-24.04-arm, which
+# starts each job on a new machine. A pull request runs only from a branch
+# of this repository, for example one of Dependabot.
 on:
   push:
     branches:
@@ -21,7 +19,7 @@ permissions:
 jobs:
   test:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: self-hosted
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,8 +30,6 @@ jobs:
       - uses: ./.github/actions/php
 
       # Composer downloads packages from GitHub with the token of this run.
-      # The runner keeps the global Composer config of earlier runs, and a
-      # token that setup-php wrote there expired at the end of its own run.
       # Only the steps that run composer install get the token: this one,
       # Deploy test and Deploy.
       - name: Install
@@ -53,7 +49,7 @@ jobs:
       - name: Tests
         run: vendor/bin/phpunit
 
-      # Three deploys into a temporary folder on the runner, a switch back
+      # Three deploys into a temporary folder, a switch back
       # after a failed health check included.
       - name: Deploy test
         env:
@@ -66,7 +62,7 @@ jobs:
   merge:
     needs: test
     if: github.event_name == 'pull_request' && github.event.pull_request.user.login == 'dependabot[bot]'
-    runs-on: self-hosted
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 5
     permissions:
       contents: write
@@ -87,7 +83,7 @@ jobs:
   deploy:
     needs: test
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    runs-on: self-hosted
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     # One deploy at a time: the deploy of a second push waits for the first.
     # The group applies to this job only, so a waiting deploy never cancels
@@ -103,9 +99,9 @@ jobs:
 
       - uses: ./.github/actions/php
 
-      # The runner keeps its files between jobs, so the key and known_hosts
-      # go to $RUNNER_TEMP. The last step deletes them, also after a failed
-      # or cancelled step. umask 077 creates both files for this user only.
+      # The key and known_hosts go to $RUNNER_TEMP. The last step deletes
+      # them, also after a failed or cancelled step. umask 077 creates both
+      # files for this user only.
       # The host key comes from a secret, so a changed host key stops the
       # deploy.
       - name: SSH key
