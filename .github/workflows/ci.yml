@@ -19,6 +19,11 @@ permissions:
 jobs:
   test:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # A new push to a pull request or to main cancels the test of the older push. A
+    # cancelled test on main skips its deploy, and the deploy of the newer push follows.
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
